@@ -1,0 +1,28 @@
+# local toolchains and dependency caches
+.venv/
+.tools/
+.m2repo/
+.tmp/
+.localmysql/
+
+# runtime logs and probe output
+logs/
+*.log
+
+# build output
+backend/target/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDE
+.idea/
+*.iml
+
+# secrets / local configuration
+.env
+.env.*
+!frontend/.env.example

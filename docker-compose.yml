@@ -1,0 +1,86 @@
+name: serviceflow
+
+# Containerised stack for local demos: MySQL + Redis + backend + MCP + nginx frontend.
+# Before `docker compose up --build`, build the backend jar:
+#   cd backend; .\mvnw.cmd -DskipTests package
+
+services:
+  mysql:
+    image: mysql:8.0
+    command: ["--default-time-zone=+08:00"]
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: serviceflow
+      MYSQL_USER: ${SERVICEFLOW_DB_USERNAME:-serviceflow}
+      MYSQL_PASSWORD: ${SERVICEFLOW_DB_PASSWORD:-serviceflow_dev}
+      MYSQL_ROOT_PASSWORD: ${SERVICEFLOW_MYSQL_ROOT_PASSWORD:-serviceflow_root_dev}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -u root -p$${MYSQL_ROOT_PASSWORD} --silent
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      TZ: Asia/Shanghai
+      SERVICEFLOW_DB_URL: >-
+        jdbc:mysql://mysql:3306/serviceflow?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      SERVICEFLOW_DB_USERNAME: ${SERVICEFLOW_DB_USERNAME:-serviceflow}
+      SERVICEFLOW_DB_PASSWORD: ${SERVICEFLOW_DB_PASSWORD:-serviceflow_dev}
+      SERVICEFLOW_INTERNAL_TOKEN: ${SERVICEFLOW_INTERNAL_TOKEN:-serviceflow-local-internal-token}
+      SERVICEFLOW_MCP_URL: http://mcp:8765/mcp
+      SERVICEFLOW_REDIS_HOST: redis
+      SERVICEFLOW_REDIS_PORT: "6379"
+      SERVICEFLOW_JWT_SECRET: ${SERVICEFLOW_JWT_SECRET:-serviceflow-local-dev-jwt-secret-change-me-please-2026}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+    ports:
+      - "8080:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  mcp:
+    build:
+      context: ./mcp-servers/data-tools
+    environment:
+      SERVICEFLOW_API_BASE_URL: http://backend:8080
+      SERVICEFLOW_INTERNAL_TOKEN: ${SERVICEFLOW_INTERNAL_TOKEN:-serviceflow-local-internal-token}
+      SERVICEFLOW_MCP_HOST: 0.0.0.0
+      SERVICEFLOW_MCP_PORT: 8765
+      SERVICEFLOW_API_TIMEOUT_SECONDS: 20
+    ports:
+      - "8765:8765"
+    depends_on:
+      - backend
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:

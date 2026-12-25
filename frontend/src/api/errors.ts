@@ -98,6 +98,14 @@ const CODE_MESSAGES: Record<string, { title: string; detail: string }> = {
     title: '改约方案已过期（409）',
     detail: '该方案已超过确认有效期，请刷新状态后重新让 Agent 准备新方案。',
   },
+  SLOT_EXPIRED: {
+    title: '时段已过期（409）',
+    detail: '该时段已开始或已结束，请刷新可用时段后重新选择。',
+  },
+  SLOT_UNAVAILABLE: {
+    title: '时段不可用（409）',
+    detail: '该时段可能已被占用或状态发生了变化，请刷新后重新选择。',
+  },
   CONFIRMATION_ALREADY_USED: {
     title: '改约方案已使用（409）',
     detail: '该方案已经被消费执行过，请刷新订单与工单确认最新结果。',

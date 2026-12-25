@@ -6,6 +6,8 @@ import java.util.Optional;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.serviceflow.business.AppointmentView;
 import com.serviceflow.business.BusinessRepository;
+import com.serviceflow.business.OrderSummary;
+import com.serviceflow.business.SlotView;
 import com.serviceflow.common.ApiException;
 import com.serviceflow.common.Hashing;
 import com.serviceflow.redis.AvailableSlotsCache;
@@ -90,14 +92,49 @@ class RescheduleServiceTest {
 		assertEquals("IDEMPOTENCY_KEY_REUSED", ex.code());
 	}
 
+	@Test
+	void creatingConfirmationRejectsSlotThatHasAlreadyStarted() {
+		LocalDateTime now = LocalDateTime.now();
+		AppointmentView appointment = new AppointmentView(3001L, 1001L, 5001L, 201L, "李阿姨",
+				now.plusDays(1), now.plusDays(1).plusHours(2), "SCHEDULED");
+		this.businessRepository.order = new OrderSummary(1001L, 1L, 101L, "日常保洁", "合成地址", "SCHEDULED",
+				now.minusDays(1), appointment);
+		this.businessRepository.appointment = appointment;
+		this.businessRepository.newSlot = new SlotView(6001L, 101L, 201L, "李阿姨",
+				now.minusMinutes(1), now.plusMinutes(119), "AVAILABLE");
+
+		ApiException ex = assertThrows(ApiException.class,
+				() -> this.service.createConfirmation(1L, 1001L, 6001L));
+
+		assertEquals("SLOT_EXPIRED", ex.code());
+	}
+
 	private static class RecordingBusinessRepository extends BusinessRepository {
 
 		int markBookedCalls;
 		int markAvailableCalls;
 		int updateAppointmentCalls;
+		OrderSummary order;
+		AppointmentView appointment;
+		SlotView newSlot;
 
 		RecordingBusinessRepository() {
 			super(null);
+		}
+
+		@Override
+		public Optional<OrderSummary> findOrderBaseById(long orderId) {
+			return Optional.ofNullable(this.order);
+		}
+
+		@Override
+		public Optional<AppointmentView> findAppointmentByOrderId(long orderId) {
+			return Optional.ofNullable(this.appointment);
+		}
+
+		@Override
+		public Optional<SlotView> findSlotById(long slotId) {
+			return Optional.ofNullable(this.newSlot);
 		}
 
 		@Override

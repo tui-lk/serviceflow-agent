@@ -68,16 +68,17 @@ public class BusinessRepository {
 				.optional();
 	}
 
-	public List<SlotView> findAvailableSlots(long serviceItemId) {
+	public List<SlotView> findAvailableSlots(long serviceItemId, LocalDateTime now) {
 		return this.jdbc.sql("""
 				SELECT s.id, s.service_item_id, s.technician_id, t.name AS technician_name,
 				       s.start_time, s.end_time, s.status
 				FROM service_slots s
 				JOIN technicians t ON t.id = s.technician_id
-				WHERE s.service_item_id = ? AND s.status = 'AVAILABLE'
+				WHERE s.service_item_id = ? AND s.status = 'AVAILABLE' AND s.start_time > ?
 				ORDER BY s.start_time, s.id
 				""")
 				.param(serviceItemId)
+				.param(now)
 				.query((rs, rowNum) -> mapSlot(rs))
 				.list();
 	}

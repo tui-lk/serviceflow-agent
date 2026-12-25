@@ -1,5 +1,6 @@
 package com.serviceflow.business;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import com.serviceflow.common.ApiException;
@@ -38,11 +39,20 @@ public class OrderService {
 		if (order.appointment() == null || !"SCHEDULED".equals(order.appointment().status())) {
 			throw ApiException.conflict("NO_ACTIVE_APPOINTMENT", "Order has no active appointment");
 		}
+		LocalDateTime now = LocalDateTime.now();
 		List<SlotView> cached = this.availableSlotsCache.get(order.serviceItemId()).orElse(null);
 		if (cached != null) {
-			return cached;
+			// A slot can cross its start time while the 30s cache entry is still alive.
+			// Never return a cached slot whose start time is no longer in the future.
+			List<SlotView> active = cached.stream()
+					.filter(slot -> slot.startTime() != null && slot.startTime().isAfter(now))
+					.toList();
+			if (active.size() != cached.size()) {
+				this.availableSlotsCache.put(order.serviceItemId(), active);
+			}
+			return active;
 		}
-		List<SlotView> slots = this.repository.findAvailableSlots(order.serviceItemId());
+		List<SlotView> slots = this.repository.findAvailableSlots(order.serviceItemId(), now);
 		this.availableSlotsCache.put(order.serviceItemId(), slots);
 		return slots;
 	}

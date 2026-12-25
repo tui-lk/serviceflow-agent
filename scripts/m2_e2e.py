@@ -138,8 +138,9 @@ async def run_flow() -> None:
 
     status, slots = http_json("GET", "/api/orders/1001/available-slots", token=CUSTOMER_LIN_TOKEN)
     slot_ids = {item["id"] for item in slots} if status == 200 else set()
-    check(status == 200 and 5004 in slot_ids and all(item["status"] == "AVAILABLE" for item in slots),
-          "customer gets available slots including 5004")
+    check(status == 200 and 5004 in slot_ids and 5099 not in slot_ids and all(
+        item["status"] == "AVAILABLE" for item in slots),
+          "customer gets future available slots including 5004 and not expired 5099")
 
     # 1. MCP without actor header -> structured error; no data leak
     async with client_for(None) as anonymous:
@@ -172,9 +173,9 @@ async def run_flow() -> None:
         payload = await call_tool(lin, "list_available_slots", {"order_id": 1001})
         available = payload.get("data") or []
         available_ids = {item["id"] for item in available}
-        check(payload.get("ok") is True and 5004 in available_ids and all(
+        check(payload.get("ok") is True and 5004 in available_ids and 5099 not in available_ids and all(
             item["status"] == "AVAILABLE" for item in available),
-            "MCP list_available_slots returns available slots including 5004")
+            "MCP list_available_slots returns 5004 but never expired 5099")
 
         payload = await call_tool(lin, "prepare_reschedule", {"order_id": 1001, "new_slot_id": 5101})
         expect_tool_error(payload, "SLOT_SERVICE_MISMATCH",
@@ -182,6 +183,9 @@ async def run_flow() -> None:
 
         payload = await call_tool(lin, "prepare_reschedule", {"order_id": 1001, "new_slot_id": 5001})
         expect_tool_error(payload, "SLOT_UNAVAILABLE", "booking an already booked slot is rejected")
+
+        payload = await call_tool(lin, "prepare_reschedule", {"order_id": 1001, "new_slot_id": 5099})
+        expect_tool_error(payload, "SLOT_EXPIRED", "prepare_reschedule rejects a slot that has already started")
 
         payload = await call_tool(lin, "prepare_reschedule", {"order_id": 1001, "new_slot_id": 5004})
         confirmation = payload.get("data") or {}

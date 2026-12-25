@@ -35,7 +35,7 @@ npm.cmd run dev
 
 ```powershell
 cd ai-project/frontend
-npm.cmd test        # 26 个单元测试（状态机/确认条件/错误映射/脱敏/时区/确认摘要/步骤进度/会话标题/GFM Markdown）
+npm.cmd test        # 27 个单元测试（状态机/确认条件/错误映射/脱敏/时区/确认摘要/步骤进度/会话标题/GFM Markdown/SLOT_EXPIRED 映射）
 npm.cmd run build   # tsc --noEmit && vite build
 ```
 

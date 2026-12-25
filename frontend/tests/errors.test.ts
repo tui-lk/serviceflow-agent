@@ -42,6 +42,19 @@ test('maps 409 confirmation conflict to refresh-first', () => {
   assert.equal(mapped.canDirectRetry, false);
 });
 
+test('maps SLOT_EXPIRED (409) to a refresh-first, plain-language message', () => {
+  const err = createHttpApiError('POST', 409, {
+    status: 409,
+    code: 'SLOT_EXPIRED',
+    message: 'The requested slot has already started or passed',
+  });
+  const mapped = mapApiErrorToFriendly(err);
+  assert.match(mapped.title, /时段已过期/);
+  assert.match(mapped.detail, /请刷新可用时段/);
+  assert.equal(mapped.shouldRefreshFirst, true);
+  assert.equal(mapped.canDirectRetry, false);
+});
+
 test('GET timeout allows direct retry while POST timeout requires refresh first', () => {
   const getTimeout = new ServiceFlowApiError({
     status: 0,

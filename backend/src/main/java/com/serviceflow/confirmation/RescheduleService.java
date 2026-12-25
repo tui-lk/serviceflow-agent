@@ -233,6 +233,9 @@ public class RescheduleService {
 		if (!"AVAILABLE".equals(slot.status())) {
 			throw ApiException.conflict("SLOT_UNAVAILABLE", "The requested slot is no longer available");
 		}
+		if (!slot.startTime().isAfter(LocalDateTime.now())) {
+			throw ApiException.conflict("SLOT_EXPIRED", "The requested slot has already started or passed");
+		}
 		return new RescheduleContext(order, appointment, slot);
 	}
 

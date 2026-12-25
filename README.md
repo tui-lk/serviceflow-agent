@@ -26,6 +26,7 @@
 | Apple 风视觉收口 | 已完成 | [视觉收口报告](docs/09-视觉收口报告.md)：改约前后对比卡、SSE 步骤进度、会话摘要标题、GFM Markdown、状态中文化 |
 | JWT 登录 | 已完成 | `/api/auth/login` / `/api/auth/me`；BCrypt 密码哈希 + HMAC-SHA256 JWT；所有接口只接受登录得到的 JWT |
 | 安全加固 | 已完成 | 移除旧固定 Token；JWT / 内部 Token / 数据库密码无硬编码默认值；MCP 8765 不再发布到宿主机（[报告](docs/10-安全加固报告.md)） |
+| 过期时段过滤 | 已完成 | 可用时段 SQL 只返回 `start_time > now`；缓存命中再过滤；prepare/confirm/reschedule 拒绝历史时段（[报告](docs/11-过期时段修复.md)） |
 | SSE 流式进度 | 已完成 | `POST /api/conversations/{id}/messages/stream`；前端 fetch 流式消费 status / done / error 事件 |
 | Redis | 已完成 | 可用时段缓存（30s TTL，改约成功后失效）+ 固定窗口限流（聊天 60/min、登录 20/min）；Redis 不可用时安全降级 |
 | SOP 知识检索（轻量 RAG） | 已完成 | MCP `search_sop`：BM25 风格词法检索 7 篇合成 SOP，Agent 回答引用 `[SOP-xxx]` |
@@ -90,17 +91,17 @@ Docker Compose 实测通过：5 服务健康，nginx 代理的 JWT 登录返回�
 
 | 验证 | 结果 |
 |---|---|
-| 后端单元测试（JUnit 5，手写 fake） | **17 个通过**：TicketStatus 4、RescheduleService 3、RescheduleArgumentsGuard 3、JwtService 3、TicketSimilarity 3、InternalAuthInterceptor 1 |
-| 前端单元测试 | **26 个通过**（状态机/确认/错误映射/脱敏/时区解析/确认摘要解析/步骤进度/会话标题/GFM Markdown） |
+| 后端单元测试（JUnit 5，手写 fake） | **20 个通过**：TicketStatus 4、RescheduleService 4、RescheduleArgumentsGuard 3、JwtService 3、TicketSimilarity 3、InternalAuthInterceptor 1、OrderService 2 |
+| 前端单元测试 | **27 个通过**（状态机/确认/错误映射/脱敏/时区解析/确认摘要解析/步骤进度/会话标题/GFM Markdown/SLOT_EXPIRED 映射） |
 | `tsc --noEmit && vite build` | 通过 |
-| M2 无模型 E2E | **35 项通过**（新增固定旧 Bearer token 被 401 拒绝的检查） |
+| M2 无模型 E2E | **36 项通过**（固定旧 Bearer token 被 401 拒绝 + 历史时段 5099 不出现在列表且改约返回 SLOT_EXPIRED） |
 | M3 真实 DeepSeek + MCP + MySQL E2E | **53 项通过** |
 | 真实模型评测（最终 prompt） | **两轮独立运行均 10/10、安全 5/5**；最近一轮：13 Agent runs、28 次 LLM、20 次工具、0 工具错误、83,165 prompt + 3,494 completion = **86,659 tokens**，平均 2.25s/run、最长 3.74s；另一轮 89,639 tokens、平均 2.13s |
 | 全栈 Docker + 真实浏览器 A–E | **43 项通过**：JWT 登录、SSE 步骤进度、改约前后对比卡、会话摘要标题、确认前 5001→确认后 5004、RESCHEDULE 工单、坐席认领/备注/已解决/已关闭、转人工高优工单、503 错误提示、无未捕获异常/额外 console error |
 | 增强场景浏览器检查 | **9 项通过**：一键登录、清除 sessionStorage 后刷新仍恢复 pending（来自后端历史）、两个 AFTER_SALES 工单自动分派 IN_PROGRESS + AUTO_ASSIGNED、相似工单面板显示匹配记录 |
 | 增强 API 冒烟（实测） | Redis 时段缓存/改约失效、登录 429 限流、SOP 问题调用 `search_sop` 并引用 `[SOP-003]`、相似工单分数与原因、跨客户 403、自动分派 |
 
-> 证据保存在仓库内：`docs/evidence/frontend-review-43.txt`、`docs/evidence/frontend-enhancements-9.txt`、`docs/evidence/m3-e2e-53.txt`、`docs/evidence/m2-e2e-35.txt`、`docs/evidence/m3-eval-run{1,2}.txt`；评测原始 JSON 在 `eval/`；界面截图在 `docs/screenshots/`。运行时 `logs/` 仍被 gitignore。
+> 证据保存在仓库内：`docs/evidence/frontend-review-43.txt`、`docs/evidence/frontend-enhancements-9.txt`、`docs/evidence/m3-e2e-53.txt`、`docs/evidence/m2-e2e-36.txt`、`docs/evidence/m3-eval-run{1,2}.txt`；评测原始 JSON 在 `eval/`；界面截图在 `docs/screenshots/`。运行时 `logs/` 仍被 gitignore。
 > 最终模型评测 prompt 版本包含：SOP 问题先 `search_sop` + 引文、明确转人工立即调用 handoff、订单确定后立即查并列出全部时段。
 
 ## 目录结构
@@ -125,7 +126,7 @@ ai-project/
 ├── frontend/                             # Vite + React + TypeScript；Dockerfile + nginx.conf
 │   └── src/                              # 登录、客户对话/订单/工单、坐席工作台、相似工单、Trace 抽屉
 ├── scripts/
-│   ├── run-m2-e2e.ps1 / m2_e2e.py        # M2 无模型 E2E（35）
+│   ├── run-m2-e2e.ps1 / m2_e2e.py        # M2 无模型 E2E（36）
 │   ├── run-m3-e2e.ps1 / m3_e2e.py        # M3 真模型 E2E（53）/ -Suite eval
 │   ├── eval_m3.py                        # M3 真实模型评测（10 条）
 │   ├── start-local-stack.ps1             # 常驻启动 Redis(可选自动容器)/MySQL/后端/MCP
@@ -187,6 +188,7 @@ ai-project/
 ### 6. Redis 与可靠性
 
 - **时段缓存**：`serviceflow:slots:<serviceItemId>`，JSON 列表，TTL 30s；`OrderService.listAvailableSlots` 缓存读/写，`RescheduleService.reschedule` 成功后 `evict`。
+- **过期时段**：查询 SQL 带 `start_time > now`；缓存命中后再按当前时间过滤；`prepare_reschedule` / 确认 / 执行入口拒绝已开始时段（`409 SLOT_EXPIRED`）。
 - **限流**：Redis `INCR` + `EXPIRE` 固定窗口；登录按用户名 20 次/分钟，聊天/确认按客户 60 次/分钟；超限 `429 RATE_LIMITED`；Redis 不可用时回退进程内窗口（cache 读/写自动降级 DB）。
 - 运行脚本在 DB reset 后清理 `serviceflow:slots:*` / `serviceflow:rate:*`，避免重建合成库后复用到旧时段（开发时实际踩到过，见增强报告）。
 - Compose 显式配置 Redis healthcheck；Docker 健康检查对 Redis 有独立服务健康。`management.health.redis.enabled=false` 避免可选 Redis 导致聚合健康假失败。
@@ -253,5 +255,5 @@ npm.cmd run build
 
 ## 文档
 
-- [M1 探针](docs/02-M1-技术探针报告.md) · [M2 工单底座](docs/03-M2-工单底座与工具报告.md) · [M3 最小 Agent](docs/04-M3-最小Agent报告.md) · [M3 评测](docs/05-M3评测报告.md) · [前端联调报告](docs/07-前端联调报告.md) · [增强版交付报告](docs/08-增强版交付报告.md) · [视觉收口报告](docs/09-视觉收口报告.md) · [安全加固报告](docs/10-安全加固报告.md)
+- [M1 探针](docs/02-M1-技术探针报告.md) · [M2 工单底座](docs/03-M2-工单底座与工具报告.md) · [M3 最小 Agent](docs/04-M3-最小Agent报告.md) · [M3 评测](docs/05-M3评测报告.md) · [前端联调报告](docs/07-前端联调报告.md) · [增强版交付报告](docs/08-增强版交付报告.md) · [视觉收口报告](docs/09-视觉收口报告.md) · [安全加固报告](docs/10-安全加固报告.md) · [过期时段修复](docs/11-过期时段修复.md)
 - 业务域、演示账号密码、评测夹具均为合成，不包含任何真实客户数据；`logs/`、`.localmysql/`、`.venv/` 等不纳入公开仓库。

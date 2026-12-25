@@ -59,7 +59,7 @@ npm.cmd run build   # tsc --noEmit && vite build
 | 周先生 | `customer_zhou` | `Demo@1234` | 订单 1003 日常保洁 |
 | 陈坐席 | `agent_chen` | `Demo@1234` | 全部工单，可认领/备注/推进 |
 
-旧 `demo-*` Token 仍被后端兼容用于脚本，但前端已不再内置它们。
+后端只接受登录得到的 JWT，固定 `demo-*` Token 已移除。
 
 切换演示账号时：
 1. 用该账号重新调用 `/api/auth/login` 获取新 JWT；
@@ -81,7 +81,7 @@ npm.cmd run build   # tsc --noEmit && vite build
 
 ## 已知限制 / 后续建议
 
-- JWT 没有 refresh/撤销列表/SSO；默认 secret 只适合本地；演示密码固定。到期自动回登录页，不自动刷新 token。
+- JWT 没有 refresh/撤销列表/SSO；演示密码固定；JWT secret 必须显式配置且没有默认值。到期自动回登录页，不自动刷新 token。
 - SSE 是阶段/工具进度 + done 最终答复，不是逐 token；Trace 抽屉只显示脱敏后的步骤摘要。
 - `GET /api/tickets` 仍只支持 status 服务端筛选，priority 是当前页前端过滤；相似工单为词法余弦（非 embedding）。
 - 写请求（POST/PATCH）失败或超时时不盲目重试，界面提示“先刷新状态确认结果”；输入在错误时保留。

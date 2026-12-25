@@ -27,9 +27,10 @@ os.environ["no_proxy"] = "127.0.0.1,localhost"
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
-CUSTOMER_LIN_TOKEN = "demo-customer-lin-token"
-CUSTOMER_ZHOU_TOKEN = "demo-customer-zhou-token"
-AGENT_CHEN_TOKEN = "demo-agent-chen-token"
+DEMO_PASSWORD = os.environ.get("SERVICEFLOW_DEMO_PASSWORD", "Demo@1234")
+CUSTOMER_LIN_TOKEN = ""
+CUSTOMER_ZHOU_TOKEN = ""
+AGENT_CHEN_TOKEN = ""
 
 API_BASE = ""
 MCP_URL = ""
@@ -66,6 +67,14 @@ def http_json(method: str, path: str, token: str | None = None,
         except ValueError:
             payload = {"raw": raw.decode("utf-8", "replace")}
         return exc.code, payload
+
+
+def login(username: str) -> str:
+    status, body = http_json("POST", "/api/auth/login",
+                             body={"username": username, "password": DEMO_PASSWORD})
+    if status != 200 or not isinstance(body, dict) or not body.get("token"):
+        raise AssertionError(f"login failed for {username}: HTTP {status} {body}")
+    return body["token"]
 
 
 def tool_payload(result: Any) -> dict[str, Any]:
@@ -115,6 +124,9 @@ async def run_flow() -> None:
     status, body = http_json("GET", "/api/orders")
     check(status == 401 and isinstance(body, dict) and body.get("code") == "UNAUTHORIZED",
           "public /api/orders without token -> 401 UNAUTHORIZED")
+    status, body = http_json("GET", "/api/orders", token="demo-customer-lin-token")
+    check(status == 401 and isinstance(body, dict) and body.get("code") == "INVALID_TOKEN",
+          "legacy fixed demo bearer token is rejected")
 
     status, orders = http_json("GET", "/api/orders", token=CUSTOMER_LIN_TOKEN)
     check(status == 200 and {item["id"] for item in orders} == {1001, 1002},
@@ -322,7 +334,7 @@ async def run_flow() -> None:
 
 
 def main() -> int:
-    global API_BASE, MCP_URL
+    global API_BASE, MCP_URL, CUSTOMER_LIN_TOKEN, CUSTOMER_ZHOU_TOKEN, AGENT_CHEN_TOKEN
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-base", default="http://127.0.0.1:18080")
     parser.add_argument("--mcp-url", default="http://127.0.0.1:8765/mcp")
@@ -330,6 +342,9 @@ def main() -> int:
     API_BASE = args.api_base.rstrip("/")
     MCP_URL = args.mcp_url
     try:
+        CUSTOMER_LIN_TOKEN = login("customer_lin")
+        CUSTOMER_ZHOU_TOKEN = login("customer_zhou")
+        AGENT_CHEN_TOKEN = login("agent_chen")
         asyncio.run(run_flow())
     except Exception as exc:
         print(f"\n[FAIL] {type(exc).__name__}: {exc}", file=sys.stderr)

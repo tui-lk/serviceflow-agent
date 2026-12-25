@@ -25,4 +25,5 @@ frontend/.vite/
 # secrets / local configuration
 .env
 .env.*
+!.env.example
 !frontend/.env.example

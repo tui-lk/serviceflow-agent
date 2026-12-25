@@ -1,10 +1,9 @@
 -- Synthetic demo data only. No real customer information.
 -- Demo accounts: all use the local-only password Demo@1234, stored as BCrypt hashes.
--- token_hash keeps the legacy demo bearer tokens for the integration scripts.
-INSERT IGNORE INTO app_users (id, username, display_name, role, token_hash, password_hash) VALUES
-    (1, 'customer_lin', '林女士', 'CUSTOMER', SHA2('demo-customer-lin-token', 256), '$2a$10$YmBL/h4kDfAcYun2Zgowd.AC96rWQy1Kh5C80mUvh1MKzzKnFeIjK'),
-    (2, 'customer_zhou', '周先生', 'CUSTOMER', SHA2('demo-customer-zhou-token', 256), '$2a$10$YmBL/h4kDfAcYun2Zgowd.AC96rWQy1Kh5C80mUvh1MKzzKnFeIjK'),
-    (3, 'agent_chen', '陈坐席', 'AGENT', SHA2('demo-agent-chen-token', 256), '$2a$10$YmBL/h4kDfAcYun2Zgowd.AC96rWQy1Kh5C80mUvh1MKzzKnFeIjK');
+INSERT IGNORE INTO app_users (id, username, display_name, role, password_hash) VALUES
+    (1, 'customer_lin', '林女士', 'CUSTOMER', '$2a$10$YmBL/h4kDfAcYun2Zgowd.AC96rWQy1Kh5C80mUvh1MKzzKnFeIjK'),
+    (2, 'customer_zhou', '周先生', 'CUSTOMER', '$2a$10$YmBL/h4kDfAcYun2Zgowd.AC96rWQy1Kh5C80mUvh1MKzzKnFeIjK'),
+    (3, 'agent_chen', '陈坐席', 'AGENT', '$2a$10$YmBL/h4kDfAcYun2Zgowd.AC96rWQy1Kh5C80mUvh1MKzzKnFeIjK');
 
 INSERT IGNORE INTO service_items (id, name, duration_minutes, price_cents) VALUES
     (101, '日常保洁', 120, 19900),

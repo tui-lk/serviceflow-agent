@@ -3,12 +3,10 @@ CREATE TABLE IF NOT EXISTS app_users (
     username VARCHAR(50) NOT NULL,
     display_name VARCHAR(100) NOT NULL,
     role VARCHAR(20) NOT NULL,
-    token_hash CHAR(64) NOT NULL,
     password_hash VARCHAR(100) NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_app_users_username (username),
-    UNIQUE KEY uk_app_users_token_hash (token_hash)
+    UNIQUE KEY uk_app_users_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS service_items (

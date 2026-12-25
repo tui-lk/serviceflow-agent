@@ -5,7 +5,6 @@ import java.util.Locale;
 import java.util.Optional;
 
 import com.serviceflow.common.ApiException;
-import com.serviceflow.common.Hashing;
 import com.serviceflow.redis.RateLimitService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -45,9 +44,7 @@ public class AuthService {
 			return findById(jwtUserId.get())
 					.orElseThrow(() -> ApiException.unauthorized("INVALID_TOKEN", "JWT subject does not exist"));
 		}
-		String tokenHash = Hashing.sha256Hex(token);
-		return findByTokenHash(tokenHash)
-				.orElseThrow(() -> ApiException.unauthorized("INVALID_TOKEN", "Invalid bearer token"));
+		throw ApiException.unauthorized("INVALID_TOKEN", "Invalid bearer token");
 	}
 
 	public LoginResponse login(String username, String password) {
@@ -79,18 +76,6 @@ public class AuthService {
 		JwtService.IssuedToken issued = this.jwtService.issue(user);
 		return new LoginResponse(issued.token(), "Bearer", issued.expiresInSeconds(), issued.expiresAt(),
 				AuthUserView.from(user));
-	}
-
-	public Optional<AuthUser> findByTokenHash(String tokenHash) {
-		return this.jdbc.sql("""
-				SELECT id, username, display_name, role
-				FROM app_users
-				WHERE token_hash = ?
-				""")
-				.param(tokenHash)
-				.query((rs, rowNum) -> new AuthUser(rs.getLong("id"), rs.getString("username"),
-						rs.getString("display_name"), rs.getString("role")))
-				.optional();
 	}
 
 	public AuthUser findCustomerById(long userId) {

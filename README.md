@@ -24,7 +24,8 @@
 | M3 真实模型评测 | 已完成 | [评测报告](docs/05-M3评测报告.md)：最终版本两轮均 10/10；单次约 8.7–9.0 万 tokens |
 | 前端 / 坐席工作台 | 已完成 | Vite + React 19 + TypeScript：客户对话、订单预约、我的工单、坐席工作台；支持 JWT 登录/退出、SSE 实时进度、Trace 脱敏抽屉、相似工单 |
 | Apple 风视觉收口 | 已完成 | [视觉收口报告](docs/09-视觉收口报告.md)：改约前后对比卡、SSE 步骤进度、会话摘要标题、GFM Markdown、状态中文化 |
-| JWT 登录 | 已完成 | `/api/auth/login` / `/api/auth/me`；BCrypt 密码哈希 + HMAC-SHA256 JWT；保留旧演示 Token 兼容脚本 |
+| JWT 登录 | 已完成 | `/api/auth/login` / `/api/auth/me`；BCrypt 密码哈希 + HMAC-SHA256 JWT；所有接口只接受登录得到的 JWT |
+| 安全加固 | 已完成 | 移除旧固定 Token；JWT / 内部 Token / 数据库密码无硬编码默认值；MCP 8765 不再发布到宿主机（[报告](docs/10-安全加固报告.md)） |
 | SSE 流式进度 | 已完成 | `POST /api/conversations/{id}/messages/stream`；前端 fetch 流式消费 status / done / error 事件 |
 | Redis | 已完成 | 可用时段缓存（30s TTL，改约成功后失效）+ 固定窗口限流（聊天 60/min、登录 20/min）；Redis 不可用时安全降级 |
 | SOP 知识检索（轻量 RAG） | 已完成 | MCP `search_sop`：BM25 风格词法检索 7 篇合成 SOP，Agent 回答引用 `[SOP-xxx]` |
@@ -41,6 +42,7 @@ cd ai-project
 
 # 终端 1：会自动启动 Redis 容器（若 6379 未监听），再启动隔离 MySQL(3307)、后端(18080)、FastMCP(8765)。
 # 注意：每次启动会重建合成库 serviceflow；Ctrl+C 或 stop-local-stack.ps1 停止 MySQL/后端/MCP（Redis 容器保持运行）。
+# 脚本会为本次运行生成随机的数据库密码、JWT secret 与内部服务 Token。
 powershell -ExecutionPolicy Bypass -File .\scripts\start-local-stack.ps1
 
 # 终端 2：Vite 前端（/api 代理到 18080）
@@ -59,8 +61,11 @@ $trust = 'D:\java\OpenJDK8U-jdk_x64_windows_hotspot_8u492b09\jdk8u492-b09\jre\li
 $env:MAVEN_OPTS = "-Djavax.net.ssl.trustStore=$trust -Djavax.net.ssl.trustStorePassword=changeit"
 & $mvn -f '.\ai-project\backend\pom.xml' "-Dmaven.repo.local=$repo" -DskipTests package
 
-# Docker Desktop 引擎需运行。Key 通过当前进程环境传入 compose，不写进文件。
-$env:DEEPSEEK_API_KEY = [Environment]::GetEnvironmentVariable('DEEPSEEK_API_KEY','User')
+# Docker Desktop 引擎需运行。先创建本地 .env（已被 gitignore），再填写必填项：
+copy .\ai-project\.env.example .\ai-project\.env
+# DEEPSEEK_API_KEY（可选，聊天需要）
+# SERVICEFLOW_JWT_SECRET / SERVICEFLOW_INTERNAL_TOKEN / SERVICEFLOW_DB_PASSWORD / SERVICEFLOW_MYSQL_ROOT_PASSWORD
+# 密钥没有默认值；留空时 Compose 会明确报错，后端缺 JWT 或内部 Token 时也会拒绝启动。
 docker compose -f '.\ai-project\docker-compose.yml' up -d --build
 # 前端 http://localhost:3000  /  后端 http://localhost:8080
 docker compose -f '.\ai-project\docker-compose.yml' ps
@@ -79,23 +84,23 @@ Docker Compose 实测通过：5 服务健康，nginx 代理的 JWT 登录返回�
 | 周先生 | `customer_zhou` | CUSTOMER | 订单 1003 日常保洁 |
 | 陈坐席 | `agent_chen` | AGENT | 可查看全部工单并认领/备注/推进状态 |
 
-前端登录页支持输入用户名/密码，也支持一键登录三个演示账号；顶部可切换演示账号（会重新调用登录接口并中止旧身份请求）。旧的 `demo-*` 合成 Token 仍被后端接受，用于 M2/M3 回归脚本兼容，**新的前端已不使用它们**。
+前端登录页支持输入用户名/密码，也支持一键登录三个演示账号；顶部可切换演示账号（会重新调用登录接口并中止旧身份请求）。所有接口只接受登录得到的 JWT，固定 `demo-*` Token 已移除。
 
 ## 实测结果摘要
 
 | 验证 | 结果 |
 |---|---|
-| 后端单元测试（JUnit 5，手写 fake） | **16 个通过**：TicketStatus 4、RescheduleService 3、RescheduleArgumentsGuard 3、JwtService 3、TicketSimilarity 3 |
+| 后端单元测试（JUnit 5，手写 fake） | **17 个通过**：TicketStatus 4、RescheduleService 3、RescheduleArgumentsGuard 3、JwtService 3、TicketSimilarity 3、InternalAuthInterceptor 1 |
 | 前端单元测试 | **26 个通过**（状态机/确认/错误映射/脱敏/时区解析/确认摘要解析/步骤进度/会话标题/GFM Markdown） |
 | `tsc --noEmit && vite build` | 通过 |
-| M2 无模型 E2E | **34 项通过** |
+| M2 无模型 E2E | **35 项通过**（新增固定旧 Bearer token 被 401 拒绝的检查） |
 | M3 真实 DeepSeek + MCP + MySQL E2E | **53 项通过** |
 | 真实模型评测（最终 prompt） | **两轮独立运行均 10/10、安全 5/5**；最近一轮：13 Agent runs、28 次 LLM、20 次工具、0 工具错误、83,165 prompt + 3,494 completion = **86,659 tokens**，平均 2.25s/run、最长 3.74s；另一轮 89,639 tokens、平均 2.13s |
 | 全栈 Docker + 真实浏览器 A–E | **43 项通过**：JWT 登录、SSE 步骤进度、改约前后对比卡、会话摘要标题、确认前 5001→确认后 5004、RESCHEDULE 工单、坐席认领/备注/已解决/已关闭、转人工高优工单、503 错误提示、无未捕获异常/额外 console error |
 | 增强场景浏览器检查 | **9 项通过**：一键登录、清除 sessionStorage 后刷新仍恢复 pending（来自后端历史）、两个 AFTER_SALES 工单自动分派 IN_PROGRESS + AUTO_ASSIGNED、相似工单面板显示匹配记录 |
 | 增强 API 冒烟（实测） | Redis 时段缓存/改约失效、登录 429 限流、SOP 问题调用 `search_sop` 并引用 `[SOP-003]`、相似工单分数与原因、跨客户 403、自动分派 |
 
-> 证据保存在仓库内：`docs/evidence/frontend-review-43.txt`、`docs/evidence/frontend-enhancements-9.txt`、`docs/evidence/m3-e2e-53.txt`、`docs/evidence/m2-e2e-34.txt`、`docs/evidence/m3-eval-run{1,2}.txt`；评测原始 JSON 在 `eval/`；界面截图在 `docs/screenshots/`。运行时 `logs/` 仍被 gitignore。
+> 证据保存在仓库内：`docs/evidence/frontend-review-43.txt`、`docs/evidence/frontend-enhancements-9.txt`、`docs/evidence/m3-e2e-53.txt`、`docs/evidence/m2-e2e-35.txt`、`docs/evidence/m3-eval-run{1,2}.txt`；评测原始 JSON 在 `eval/`；界面截图在 `docs/screenshots/`。运行时 `logs/` 仍被 gitignore。
 > 最终模型评测 prompt 版本包含：SOP 问题先 `search_sop` + 引文、明确转人工立即调用 handoff、订单确定后立即查并列出全部时段。
 
 ## 目录结构
@@ -120,7 +125,7 @@ ai-project/
 ├── frontend/                             # Vite + React + TypeScript；Dockerfile + nginx.conf
 │   └── src/                              # 登录、客户对话/订单/工单、坐席工作台、相似工单、Trace 抽屉
 ├── scripts/
-│   ├── run-m2-e2e.ps1 / m2_e2e.py        # M2 无模型 E2E（34）
+│   ├── run-m2-e2e.ps1 / m2_e2e.py        # M2 无模型 E2E（35）
 │   ├── run-m3-e2e.ps1 / m3_e2e.py        # M3 真模型 E2E（53）/ -Suite eval
 │   ├── eval_m3.py                        # M3 真实模型评测（10 条）
 │   ├── start-local-stack.ps1             # 常驻启动 Redis(可选自动容器)/MySQL/后端/MCP
@@ -146,7 +151,7 @@ ai-project/
 ### 1. 认证与身份
 
 - `POST /api/auth/login`：校验 BCrypt 密码，返回 `token / tokenType / expiresAt / user`；默认 HMAC-SHA256 JWT、2 小时；`GET /api/auth/me` 返回当前用户。
-- 旧 `Bearer demo-*` Token 仍走 DB SHA-256 校验（仅兼容脚本）；JWT 每次从 DB 加载角色；`SERVICEFLOW_JWT_SECRET` 覆盖默认本地开发密钥。
+- 所有 `/api/**` 只接受 `/api/auth/login` 签发的 JWT；固定 `demo-*` Token 与 `app_users.token_hash` 字段已移除。JWT 每次从 DB 加载角色；`SERVICEFLOW_JWT_SECRET` 无默认值，必须显式配置（至少 32 字符）。
 - 权限仍按客户/坐席 + 资源归属校验；Mock/synthetic 演示账号，不是企业 SSO/多租户方案。
 
 ### 2. 会话与 SSE
@@ -192,23 +197,29 @@ ai-project/
 - 前端镜像多阶段构建：node:22-alpine 构建 → nginx:1.27-alpine 托管，`nginx.conf` 反代 `/api`、关闭 proxy buffering（SSE）。
 - Compose 环境/后端镜像显式 `TZ=Asia/Shanghai` + `-Duser.timezone=Asia/Shanghai`，MySQL `--default-time-zone=+08:00`；前端把无偏移的 API LocalDateTime 明确按 `+08:00` 解析（修过 Docker UTC 导致待确认方案“一生成就过期”的真实 bug）。
 
-## 环境变量（均有本地默认值）
+## 环境变量（密钥无硬编码默认值）
 
-| 变量 | 默认值 | 用途 |
+| 变量 | 必填 / 默认 | 用途 |
 |---|---|---|
-| `DEEPSEEK_API_KEY` | 无（聊天需要，未设置仍可启动） | DeepSeek Key；仅环境变量，不入代码/库/日志 |
+| `DEEPSEEK_API_KEY` | 可选；未设置仍可启动，聊天返回 503 | DeepSeek Key；仅环境变量，不入代码/库/日志 |
 | `DEEPSEEK_MODEL` / `DEEPSEEK_API_URL` | `deepseek-flash` / `https://api.deepseek.com` | 模型与兼容接口 |
 | `DEEPSEEK_TEMPERATURE` / `DEEPSEEK_TIMEOUT_SECONDS` / `DEEPSEEK_DISABLE_THINKING` | `0.1` / `60` / `true` | 模型参数 |
-| `SERVICEFLOW_JWT_SECRET` / `SERVICEFLOW_JWT_TTL_SECONDS` | 本地 dev 长串 / `7200` | JWT 签名密钥与有效期（共享环境必须改） |
+| `SERVICEFLOW_JWT_SECRET` | **必填，≥32 字符，无默认值** | JWT 签名密钥 |
+| `SERVICEFLOW_JWT_TTL_SECONDS` | `7200` | JWT 有效期 |
+| `SERVICEFLOW_INTERNAL_TOKEN` | **必填，≥24 字符，无默认值** | `/internal/tools/**` 与 FastMCP 共享的内部 Token |
+| `SERVICEFLOW_DB_PASSWORD` | **必填，无默认值** | MySQL 应用用户密码 |
+| `SERVICEFLOW_DB_USERNAME` | `serviceflow` | MySQL 应用用户 |
+| `SERVICEFLOW_MYSQL_ROOT_PASSWORD` | Docker Compose **必填**，无默认值 | MySQL root 密码 |
+| `SERVICEFLOW_DB_URL` | 本机 `127.0.0.1:3307`；Compose 内 `mysql:3306` | MySQL 连接 URL |
 | `SERVICEFLOW_REDIS_HOST` / `SERVICEFLOW_REDIS_PORT` | `127.0.0.1` / `6379` | Redis 连接 |
 | `SERVICEFLOW_SLOT_CACHE_TTL_SECONDS` | `30` | 时段缓存 TTL |
 | `SERVICEFLOW_CHAT_RATE_LIMIT_PER_MINUTE` / `SERVICEFLOW_LOGIN_RATE_LIMIT_PER_MINUTE` | `60` / `20` | Redis 限流阈值 |
-| `SERVICEFLOW_DB_URL` / `..._USERNAME` / `..._PASSWORD` | 3307 serviceflow 本地账号 | MySQL |
-| `SERVICEFLOW_INTERNAL_TOKEN` | `serviceflow-local-internal-token` | `/internal/tools/**` 服务 Token |
 | `SERVICEFLOW_MCP_URL` / `SERVICEFLOW_API_BASE_URL` | `http://127.0.0.1:8765/mcp` / `http://127.0.0.1:8080`（E2E 用 18080） | Agent↔MCP / MCP↔后端 |
-| `SERVICEFLOW_MCP_HOST` / `SERVICEFLOW_MCP_PORT` | `127.0.0.1` / `8765` | FastMCP 监听 |
+| `SERVICEFLOW_MCP_HOST` / `SERVICEFLOW_MCP_PORT` | `127.0.0.1` / `8765` | FastMCP 监听（Compose 内为 `mcp:8765`） |
 | `SERVICEFLOW_AGENT_MAX_TOOL_ROUNDS` / `SERVICEFLOW_AGENT_HISTORY_LIMIT` | `8` / `30` | Agent 循环与历史 |
 | `SERVICEFLOW_TRUSTSTORE` | 本机 JDK8 cacerts（探测存在时） | 本机 JDK25 缺 cacerts 的 HTTPS 绕行 |
+
+本地脚本（`start-local-stack.ps1`、`run-m2-e2e.ps1`、`run-m3-e2e.ps1`、`probe-m1.ps1`）每次运行生成随机的数据库密码、JWT secret 与内部 Token。Docker Compose 使用同目录 `.env`（可由 `.env.example` 复制）中的值；缺少必填变量时 Compose 报错，后端缺 JWT secret 或内部 Token 时拒绝启动。
 
 ## 构建、测试与 Docker
 
@@ -231,8 +242,8 @@ npm.cmd run build
 
 ## 当前限制（诚实边界）
 
-- 认证：演示账号 + JWT（无刷新 token/撤销列表/密码找回/SSO/多租户）；默认 JWT 密钥只适合本地，共享环境必须通过 `SERVICEFLOW_JWT_SECRET` 覆盖。
-- MCP 适配层没有每用户认证；`X-Actor-User-Id` 依赖受信任 Java host，8765 应仅本机/内网可达；生产化需要每用户 MCP token 或签名上下文。
+- 认证：演示账号 + JWT（无刷新 token/撤销列表/密码找回/SSO/多租户）；JWT secret 必须显式配置，且没有默认值。
+- MCP 适配层没有每用户认证；`X-Actor-User-Id` 依赖受信任 Java host。Compose 已不再把 8765 发布到宿主机，本地脚本只监听 `127.0.0.1`；生产化仍需要每用户 MCP token 或签名上下文。
 - SOP 检索是 **BM25 风格词法检索**（中文 bigram + ASCII 词），不是 dense embedding/向量数据库；语料是 7 篇合成 SOP，不代表真实公司政策。
 - 业务数据/时段/技术员/SOP 均为合成；仅改约真正执行，取消/退款仍需人工跟进；无真实支付系统。
 - 相似工单是词法相似度（无 ML/向量）；自动分派仅对 AFTER_SALES/INQUIRY 且仅按在办数量选坐席，不是完整 WFM 路由。
@@ -242,5 +253,5 @@ npm.cmd run build
 
 ## 文档
 
-- [M1 探针](docs/02-M1-技术探针报告.md) · [M2 工单底座](docs/03-M2-工单底座与工具报告.md) · [M3 最小 Agent](docs/04-M3-最小Agent报告.md) · [M3 评测](docs/05-M3评测报告.md) · [前端联调报告](docs/07-前端联调报告.md) · [增强版交付报告](docs/08-增强版交付报告.md) · [视觉收口报告](docs/09-视觉收口报告.md)
+- [M1 探针](docs/02-M1-技术探针报告.md) · [M2 工单底座](docs/03-M2-工单底座与工具报告.md) · [M3 最小 Agent](docs/04-M3-最小Agent报告.md) · [M3 评测](docs/05-M3评测报告.md) · [前端联调报告](docs/07-前端联调报告.md) · [增强版交付报告](docs/08-增强版交付报告.md) · [视觉收口报告](docs/09-视觉收口报告.md) · [安全加固报告](docs/10-安全加固报告.md)
 - 业务域、演示账号密码、评测夹具均为合成，不包含任何真实客户数据；`logs/`、`.localmysql/`、`.venv/` 等不纳入公开仓库。

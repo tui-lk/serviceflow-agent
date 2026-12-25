@@ -80,7 +80,7 @@ Agent：[调用 prepare_reschedule] 生成待确认方案并回复：
 
 ```http
 POST /api/conversations/{conversationId}/confirmations/{confirmationId}/confirm
-Authorization: Bearer demo-customer-lin-token
+Authorization: Bearer <JWT from POST /api/auth/login>
 ```
 
 3. 后端把确认标记为 CONFIRMED，记录一条用户确认消息，触发 AgentEngine（trigger=CONFIRMATION）。
@@ -221,7 +221,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\run-m3-e2e.ps1 -Suite eval
 ## 7. 已知限制
 
 - MCP Python 适配层没有每用户认证；`X-Actor-User-Id` 依赖受信任 Java host 注入，服务只应内网/本机可达。生产化要加每用户 MCP token 或签名 actor context。
-- 认证在 M3 时点是合成演示 Token；增强版已加 JWT（BCrypt + HMAC-SHA256，2h）与 Redis 限流。仍无 refresh token/撤销列表/SSO，默认 secret 仅本地使用（见 08 报告）。
+- 认证在 M3 时点是合成演示 Token；增强版已加 JWT（BCrypt + HMAC-SHA256，2h）与 Redis 限流；后续安全加固已移除固定 Token、要求 JWT / 内部 Token 显式配置，并且 Compose 不再发布 8765 端口（见 10 报告）。仍无 refresh token/撤销列表/SSO。
 - 当前只对 **改约** 有真正的“确认 → 执行 → 幂等”链路；取消/退款等能力明确未实现，Agent 会如实说明，不会假装调用。
 - 评测为 10 条手写用例 + 5 块端到端，不是大规模生产评测；模型随机性（temperature 0.1）仍在，已通过多次重跑与独立重复用例观察稳定性，但不能保证任何输入 100%。
 - 可用时段是合成表显式时段，不含真实排班/节假日/时区系统；确认过期按应用时间判断。

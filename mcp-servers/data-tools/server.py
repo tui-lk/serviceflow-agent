@@ -30,6 +30,17 @@ SERVER_VERSION = "0.3.0"
 
 logger = logging.getLogger("serviceflow.mcp")
 
+
+def _require_internal_token() -> str:
+    token = os.getenv("SERVICEFLOW_INTERNAL_TOKEN", "").strip()
+    if len(token) < 24:
+        raise RuntimeError("SERVICEFLOW_INTERNAL_TOKEN must be set and at least 24 characters")
+    return token
+
+
+# Fail fast at startup rather than silently using a shared development token.
+_INTERNAL_TOKEN = _require_internal_token()
+
 # Internal API calls always target loopback/private ServiceFlow endpoints.
 # Ignore system HTTP proxy settings so a desktop proxy cannot intercept them.
 _HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -77,7 +88,7 @@ def _api_base_url() -> str:
 
 
 def _internal_token() -> str:
-    return os.getenv("SERVICEFLOW_INTERNAL_TOKEN", "serviceflow-local-internal-token")
+    return _INTERNAL_TOKEN
 
 
 def _api_timeout_seconds() -> float:

@@ -28,6 +28,9 @@ public class InternalAuthInterceptor implements HandlerInterceptor {
 
 	public InternalAuthInterceptor(@Value("${serviceflow.internal-token}") String expectedToken,
 			AuthService authService) {
+		if (expectedToken == null || expectedToken.isBlank() || expectedToken.length() < 24) {
+			throw new IllegalStateException("serviceflow.internal-token must be at least 24 characters");
+		}
 		this.expectedToken = expectedToken;
 		this.authService = authService;
 	}

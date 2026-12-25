@@ -12,8 +12,8 @@ services:
       TZ: Asia/Shanghai
       MYSQL_DATABASE: serviceflow
       MYSQL_USER: ${SERVICEFLOW_DB_USERNAME:-serviceflow}
-      MYSQL_PASSWORD: ${SERVICEFLOW_DB_PASSWORD:-serviceflow_dev}
-      MYSQL_ROOT_PASSWORD: ${SERVICEFLOW_MYSQL_ROOT_PASSWORD:-serviceflow_root_dev}
+      MYSQL_PASSWORD: ${SERVICEFLOW_DB_PASSWORD:?SERVICEFLOW_DB_PASSWORD is required}
+      MYSQL_ROOT_PASSWORD: ${SERVICEFLOW_MYSQL_ROOT_PASSWORD:?SERVICEFLOW_MYSQL_ROOT_PASSWORD is required}
     ports:
       - "3307:3306"
     volumes:
@@ -44,12 +44,12 @@ services:
       SERVICEFLOW_DB_URL: >-
         jdbc:mysql://mysql:3306/serviceflow?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
       SERVICEFLOW_DB_USERNAME: ${SERVICEFLOW_DB_USERNAME:-serviceflow}
-      SERVICEFLOW_DB_PASSWORD: ${SERVICEFLOW_DB_PASSWORD:-serviceflow_dev}
-      SERVICEFLOW_INTERNAL_TOKEN: ${SERVICEFLOW_INTERNAL_TOKEN:-serviceflow-local-internal-token}
+      SERVICEFLOW_DB_PASSWORD: ${SERVICEFLOW_DB_PASSWORD:?SERVICEFLOW_DB_PASSWORD is required}
+      SERVICEFLOW_INTERNAL_TOKEN: ${SERVICEFLOW_INTERNAL_TOKEN:?SERVICEFLOW_INTERNAL_TOKEN is required}
       SERVICEFLOW_MCP_URL: http://mcp:8765/mcp
       SERVICEFLOW_REDIS_HOST: redis
       SERVICEFLOW_REDIS_PORT: "6379"
-      SERVICEFLOW_JWT_SECRET: ${SERVICEFLOW_JWT_SECRET:-serviceflow-local-dev-jwt-secret-change-me-please-2026}
+      SERVICEFLOW_JWT_SECRET: ${SERVICEFLOW_JWT_SECRET:?SERVICEFLOW_JWT_SECRET is required}
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
     ports:
@@ -65,12 +65,11 @@ services:
       context: ./mcp-servers/data-tools
     environment:
       SERVICEFLOW_API_BASE_URL: http://backend:8080
-      SERVICEFLOW_INTERNAL_TOKEN: ${SERVICEFLOW_INTERNAL_TOKEN:-serviceflow-local-internal-token}
+      SERVICEFLOW_INTERNAL_TOKEN: ${SERVICEFLOW_INTERNAL_TOKEN:?SERVICEFLOW_INTERNAL_TOKEN is required}
       SERVICEFLOW_MCP_HOST: 0.0.0.0
       SERVICEFLOW_MCP_PORT: 8765
       SERVICEFLOW_API_TIMEOUT_SECONDS: 20
-    ports:
-      - "8765:8765"
+    # 8765 is an internal service port (backend -> mcp); do not publish it to the host.
     depends_on:
       - backend
 

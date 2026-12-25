@@ -95,6 +95,18 @@ function Wait-Health {
     return $false
 }
 
+function New-LocalSecret {
+    $bytes = [byte[]]::new(32)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return ([BitConverter]::ToString($bytes)).Replace('-', '')
+}
+
+$dbPassword = New-LocalSecret
+$env:SERVICEFLOW_DB_PASSWORD = $dbPassword
+$env:SERVICEFLOW_JWT_SECRET = New-LocalSecret
+$env:SERVICEFLOW_INTERNAL_TOKEN = New-LocalSecret
+
 $mysqld = $null
 $backend = $null
 $mcp = $null
@@ -124,7 +136,7 @@ try {
     Write-Host "[2/5] Isolated MySQL is listening on 127.0.0.1:$DbPort"
 
     # 3. Reset the synthetic database.
-    $resetSql = "DROP DATABASE IF EXISTS serviceflow; CREATE DATABASE serviceflow CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; CREATE USER IF NOT EXISTS 'serviceflow'@'%' IDENTIFIED BY 'serviceflow_dev'; ALTER USER 'serviceflow'@'%' IDENTIFIED BY 'serviceflow_dev'; GRANT ALL PRIVILEGES ON serviceflow.* TO 'serviceflow'@'%'; FLUSH PRIVILEGES;"
+    $resetSql = "DROP DATABASE IF EXISTS serviceflow; CREATE DATABASE serviceflow CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; CREATE USER IF NOT EXISTS 'serviceflow'@'%' IDENTIFIED BY '$dbPassword'; ALTER USER 'serviceflow'@'%' IDENTIFIED BY '$dbPassword'; GRANT ALL PRIVILEGES ON serviceflow.* TO 'serviceflow'@'%'; FLUSH PRIVILEGES;"
     & $mysqlExe -h 127.0.0.1 -P $DbPort -u root -e $resetSql
     if ($LASTEXITCODE -ne 0) { throw "Failed to reset the local serviceflow database" }
 
@@ -147,7 +159,6 @@ try {
 
     # 4. Start backend with DeepSeek key inherited from the environment.
     $env:SERVICEFLOW_DB_URL = "jdbc:mysql://127.0.0.1:$DbPort/serviceflow?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
-    $env:SERVICEFLOW_INTERNAL_TOKEN = 'serviceflow-local-internal-token'
     $backendArgs = @()
     $backendArgs += $javaTlsArgs
     $backendArgs += @('-jar', $jar, "--server.port=$BackendPort")

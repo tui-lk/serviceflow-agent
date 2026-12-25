@@ -30,8 +30,9 @@ os.environ["NO_PROXY"] = "127.0.0.1,localhost"
 os.environ["no_proxy"] = "127.0.0.1,localhost"
 _HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-CUSTOMER_LIN = "demo-customer-lin-token"
-CUSTOMER_ZHOU = "demo-customer-zhou-token"
+DEMO_PASSWORD = os.environ.get("SERVICEFLOW_DEMO_PASSWORD", "Demo@1234")
+CUSTOMER_LIN = ""
+CUSTOMER_ZHOU = ""
 API_BASE = ""
 API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -81,7 +82,16 @@ def api(method: str, path: str, token: str | None = None, body: dict[str, Any] |
         return exc.code, payload
 
 
-def new_conversation(token: str = CUSTOMER_LIN) -> str:
+def login(username: str) -> str:
+    status, body = api("POST", "/api/auth/login",
+                       body={"username": username, "password": DEMO_PASSWORD})
+    if status != 200 or not isinstance(body, dict) or not body.get("token"):
+        raise CaseFailure(f"login failed for {username}: HTTP {status} {body}")
+    return body["token"]
+
+
+def new_conversation(token: str | None = None) -> str:
+    token = token or CUSTOMER_LIN
     status, body = api("POST", "/api/conversations", token=token, body={})
     if status != 201 or not isinstance(body, dict) or not body.get("conversationId"):
         raise CaseFailure(f"create conversation failed: HTTP {status} {body}")
@@ -432,11 +442,13 @@ def write_results() -> dict[str, Any]:
 
 
 def main() -> int:
-    global API_BASE
+    global API_BASE, CUSTOMER_LIN, CUSTOMER_ZHOU
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-base", default="http://127.0.0.1:18080")
     args = parser.parse_args()
     API_BASE = args.api_base.rstrip("/")
+    CUSTOMER_LIN = login("customer_lin")
+    CUSTOMER_ZHOU = login("customer_zhou")
     if not API_KEY:
         print("WARNING: DEEPSEEK_API_KEY is not visible to eval script; leak check will be weaker.",
               file=sys.stderr)

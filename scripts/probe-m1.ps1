@@ -62,6 +62,18 @@ function Wait-Port {
     return $false
 }
 
+function New-LocalSecret {
+    $bytes = [byte[]]::new(32)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    return ([BitConverter]::ToString($bytes)).Replace('-', '')
+}
+
+$dbPassword = New-LocalSecret
+$env:SERVICEFLOW_DB_PASSWORD = $dbPassword
+$env:SERVICEFLOW_JWT_SECRET = New-LocalSecret
+$env:SERVICEFLOW_INTERNAL_TOKEN = New-LocalSecret
+
 $mcpProcess = $null
 $backendProcess = $null
 $mysqldProcess = $null
@@ -81,11 +93,10 @@ try {
     $mysqlArgs = "--no-defaults --basedir=`"$mysqlBase`" --datadir=`"$dbData`" --port=$DbPort --bind-address=127.0.0.1 --mysqlx-port=33070 --log-error=`"$(Join-Path $dbRoot 'logs\mysqld.err.log')`" --pid-file=`"$(Join-Path $dbRoot 'mysqld.pid')`""
     $mysqldProcess = Start-Process -FilePath $mysqldExe -ArgumentList $mysqlArgs -PassThru -WindowStyle Hidden
     if (-not (Wait-Port -Port $DbPort -TimeoutSeconds 45)) { throw "Local MySQL did not start on port $DbPort" }
-    $ensureSql = "CREATE DATABASE IF NOT EXISTS serviceflow CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; CREATE USER IF NOT EXISTS 'serviceflow'@'%' IDENTIFIED BY 'serviceflow_dev'; ALTER USER 'serviceflow'@'%' IDENTIFIED BY 'serviceflow_dev'; GRANT ALL PRIVILEGES ON serviceflow.* TO 'serviceflow'@'%'; FLUSH PRIVILEGES;"
+    $ensureSql = "CREATE DATABASE IF NOT EXISTS serviceflow CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci; CREATE USER IF NOT EXISTS 'serviceflow'@'%' IDENTIFIED BY '$dbPassword'; ALTER USER 'serviceflow'@'%' IDENTIFIED BY '$dbPassword'; GRANT ALL PRIVILEGES ON serviceflow.* TO 'serviceflow'@'%'; FLUSH PRIVILEGES;"
     & $mysqlExe -h 127.0.0.1 -P $DbPort -u root -e $ensureSql
     if ($LASTEXITCODE -ne 0) { throw "Failed to ensure the local serviceflow database" }
     $env:SERVICEFLOW_DB_URL = "jdbc:mysql://127.0.0.1:$DbPort/serviceflow?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
-    $env:SERVICEFLOW_INTERNAL_TOKEN = 'serviceflow-local-internal-token'
 
     $env:SERVICEFLOW_MCP_PORT = "$McpPort"
     $mcpProcess = Start-Process -FilePath $python -ArgumentList 'server.py' `

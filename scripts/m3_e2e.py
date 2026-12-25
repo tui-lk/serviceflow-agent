@@ -34,9 +34,10 @@ os.environ["NO_PROXY"] = "127.0.0.1,localhost"
 os.environ["no_proxy"] = "127.0.0.1,localhost"
 _HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-CUSTOMER_LIN = "demo-customer-lin-token"
-CUSTOMER_ZHOU = "demo-customer-zhou-token"
-AGENT_CHEN = "demo-agent-chen-token"
+DEMO_PASSWORD = os.environ.get("SERVICEFLOW_DEMO_PASSWORD", "Demo@1234")
+CUSTOMER_LIN = ""
+CUSTOMER_ZHOU = ""
+AGENT_CHEN = ""
 API_BASE = ""
 checks = 0
 
@@ -71,6 +72,14 @@ def api(method: str, path: str, token: str | None = None, body: dict[str, Any] |
         except ValueError:
             payload = {"raw": raw.decode("utf-8", "replace")}
         return exc.code, payload
+
+
+def login(username: str) -> str:
+    status, body = api("POST", "/api/auth/login",
+                       body={"username": username, "password": DEMO_PASSWORD})
+    if status != 200 or not isinstance(body, dict) or not body.get("token"):
+        raise AssertionError(f"login failed for {username}: HTTP {status} {body}")
+    return body["token"]
 
 
 def new_conversation(token: str) -> str:
@@ -229,12 +238,15 @@ def run_flow() -> None:
 
 
 def main() -> int:
-    global API_BASE
+    global API_BASE, CUSTOMER_LIN, CUSTOMER_ZHOU, AGENT_CHEN
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-base", default="http://127.0.0.1:18080")
     args = parser.parse_args()
     API_BASE = args.api_base.rstrip("/")
     try:
+        CUSTOMER_LIN = login("customer_lin")
+        CUSTOMER_ZHOU = login("customer_zhou")
+        AGENT_CHEN = login("agent_chen")
         run_flow()
     except Exception as exc:
         print(f"\n[FAIL] {type(exc).__name__}: {exc}", file=sys.stderr)

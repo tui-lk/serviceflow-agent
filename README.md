@@ -1,5 +1,7 @@
 # ServiceFlow Agent — 智能售后工单 Agent
 
+[![CI](https://github.com/tui-lk/serviceflow-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/tui-lk/serviceflow-agent/actions/workflows/ci.yml)
+
 > 当前交付：面向「到家服务预约售后」的 **全栈 AI 售后工单 Agent**（2026-12-25，增强版）。  
 > 真实 DeepSeek `deepseek-flash` 已接入；客户确认后，Agent 会通过 MCP 工具**真正修改 MySQL 中的预约并生成工单**。  
 > Java 后端 + Python FastMCP 工具层 + Vite/React/TypeScript 前端 + MySQL + Redis + Docker Compose；业务数据全部为合成演示数据。
@@ -27,6 +29,7 @@
 | JWT 登录 | 已完成 | `/api/auth/login` / `/api/auth/me`；BCrypt 密码哈希 + HMAC-SHA256 JWT；所有接口只接受登录得到的 JWT |
 | 安全加固 | 已完成 | 移除旧固定 Token；JWT / 内部 Token / 数据库密码无硬编码默认值；MCP 8765 不再发布到宿主机（[报告](docs/10-安全加固报告.md)） |
 | 过期时段过滤 | 已完成 | 可用时段 SQL 只返回 `start_time > now`；缓存命中再过滤；prepare/confirm/reschedule 拒绝历史时段（[报告](docs/11-过期时段修复.md)） |
+| CI | 已完成 | GitHub Actions（`.github/workflows/ci.yml`）：后端 JUnit + 前端单测/构建，push 到 `main` 与 PR 自动运行 |
 | SSE 流式进度 | 已完成 | `POST /api/conversations/{id}/messages/stream`；前端 fetch 流式消费 status / done / error 事件 |
 | Redis | 已完成 | 可用时段缓存（30s TTL，改约成功后失效）+ 固定窗口限流（聊天 60/min、登录 20/min）；Redis 不可用时安全降级 |
 | SOP 知识检索（轻量 RAG） | 已完成 | MCP `search_sop`：BM25 风格词法检索 7 篇合成 SOP，Agent 回答引用 `[SOP-xxx]` |
@@ -241,6 +244,11 @@ npm.cmd run build
 ```
 
 一般开发机可用 `backend\mvnw.cmd`；Docker Compose 启动方式见上。
+
+## CI
+
+- GitHub Actions：[.github/workflows/ci.yml](.github/workflows/ci.yml) 在 push 到 `main` 与 pull request 时运行，包含 `backend-tests`（Maven/JUnit 单元测试）与 `frontend-tests`（`npm ci`、`npm test`、`npm run build`）两个 job。
+- CI 只跑不依赖 DeepSeek Key 的单元/构建检查；需要真实 Key 的 M3 E2E 与 dev evaluation 不在 CI 中，避免泄露密钥和不稳定费用。
 
 ## 当前限制（诚实边界）
 

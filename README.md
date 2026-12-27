@@ -4,7 +4,8 @@
 
 > 当前交付：面向「到家服务预约售后」的 **全栈 AI 售后工单 Agent**（2026-12-25，增强版）。  
 > 真实 DeepSeek `deepseek-flash` 已接入；客户确认后，Agent 会通过 MCP 工具**真正修改 MySQL 中的预约并生成工单**。  
-> Java 后端 + Python FastMCP 工具层 + Vite/React/TypeScript 前端 + MySQL + Redis + Docker Compose；业务数据全部为合成演示数据。
+> Java 后端 + Python FastMCP 工具层 + Vite/React/TypeScript 前端 + MySQL + Redis + Docker Compose；业务数据全部为合成演示数据。  
+> 项目过程：2026 年 10–11 月完成业务调研与方案设计，12 月集中实现、测试并开源；阶段报告见 [`docs/`](docs/)。
 
 ## 界面预览
 
@@ -42,14 +43,15 @@
 ### 方式 A：本机脚本（前端开发推荐；常驻）
 
 ```powershell
-cd ai-project
+# 以下命令均在仓库根目录执行（clone 后进入 serviceflow-agent）
+cd serviceflow-agent
 
 # 终端 1：会自动启动 Redis 容器（若 6379 未监听），再启动隔离 MySQL(3307)、后端(18080)、FastMCP(8765)。
 # 注意：每次启动会重建合成库 serviceflow；Ctrl+C 或 stop-local-stack.ps1 停止 MySQL/后端/MCP（Redis 容器保持运行）。
 # 脚本会为本次运行生成随机的数据库密码、JWT secret 与内部服务 Token。
 powershell -ExecutionPolicy Bypass -File .\scripts\start-local-stack.ps1
 
-# 终端 2：Vite 前端（/api 代理到 18080）
+# 终端 2：从仓库根目录进入 Vite 前端（/api 代理到 18080）
 cd frontend
 npm.cmd install        # 首次
 npm.cmd run dev        # 打开 http://localhost:5173
@@ -58,22 +60,21 @@ npm.cmd run dev        # 打开 http://localhost:5173
 ### 方式 B：Docker Compose（整栈，已验证）
 
 ```powershell
-# 先构建后端 jar（compose 的 backend 镜像直接复制它）
-$mvn = '.\ai-project\.tools\apache-maven-3.10.2\bin\mvn.cmd'
-$repo = (Resolve-Path '.\ai-project').Path + '\.m2repo'
-$trust = 'D:\java\OpenJDK8U-jdk_x64_windows_hotspot_8u492b09\jdk8u492-b09\jre\lib\security\cacerts'
-$env:MAVEN_OPTS = "-Djavax.net.ssl.trustStore=$trust -Djavax.net.ssl.trustStorePassword=changeit"
-& $mvn -f '.\ai-project\backend\pom.xml' "-Dmaven.repo.local=$repo" -DskipTests package
+# 以下命令均在仓库根目录执行
+cd serviceflow-agent
+
+# 先用 Maven Wrapper 构建后端 jar（compose 的 backend 镜像直接复制它）
+.\backend\mvnw.cmd -f .\backend\pom.xml -DskipTests package
 
 # Docker Desktop 引擎需运行。先创建本地 .env（已被 gitignore），再填写必填项：
-copy .\ai-project\.env.example .\ai-project\.env
+copy .\.env.example .\.env
 # DEEPSEEK_API_KEY（可选，聊天需要）
 # SERVICEFLOW_JWT_SECRET / SERVICEFLOW_INTERNAL_TOKEN / SERVICEFLOW_DB_PASSWORD / SERVICEFLOW_MYSQL_ROOT_PASSWORD
 # 密钥没有默认值；留空时 Compose 会明确报错，后端缺 JWT 或内部 Token 时也会拒绝启动。
-docker compose -f '.\ai-project\docker-compose.yml' up -d --build
+docker compose up -d --build
 # 前端 http://localhost:3000  /  后端 http://localhost:8080
-docker compose -f '.\ai-project\docker-compose.yml' ps
-docker compose -f '.\ai-project\docker-compose.yml' down -v   # 停止并清空合成库（可选 -v）
+docker compose ps
+docker compose down -v   # 停止并清空合成库（可选 -v）
 ```
 
 Docker Compose 实测通过：5 服务健康，nginx 代理的 JWT 登录返回三段式 JWT，SSE `text/event-stream` 经 nginx 流式传输，真实 DeepSeek 经 MCP 查询订单/时段，浏览器 A–E 43 项 + 增强场景 9 项通过。
@@ -110,7 +111,7 @@ Docker Compose 实测通过：5 服务健康，nginx 代理的 JWT 登录返回�
 ## 目录结构
 
 ```text
-ai-project/
+serviceflow-agent/
 ├── backend/                              # Java 25 + Spring Boot 4.2.1 + Maven
 │   ├── Dockerfile                        # eclipse-temurin:25-jre + TZ Asia/Shanghai
 │   └── src/main/java/com/serviceflow/
@@ -222,28 +223,27 @@ ai-project/
 | `SERVICEFLOW_MCP_URL` / `SERVICEFLOW_API_BASE_URL` | `http://127.0.0.1:8765/mcp` / `http://127.0.0.1:8080`（E2E 用 18080） | Agent↔MCP / MCP↔后端 |
 | `SERVICEFLOW_MCP_HOST` / `SERVICEFLOW_MCP_PORT` | `127.0.0.1` / `8765` | FastMCP 监听（Compose 内为 `mcp:8765`） |
 | `SERVICEFLOW_AGENT_MAX_TOOL_ROUNDS` / `SERVICEFLOW_AGENT_HISTORY_LIMIT` | `8` / `30` | Agent 循环与历史 |
-| `SERVICEFLOW_TRUSTSTORE` | 本机 JDK8 cacerts（探测存在时） | 本机 JDK25 缺 cacerts 的 HTTPS 绕行 |
+| `SERVICEFLOW_TRUSTSTORE` | 未设置 | 可选的本机 truststore 路径；仅在本地 JDK 缺少可用 CA 证书时设置 |
 
 本地脚本（`start-local-stack.ps1`、`run-m2-e2e.ps1`、`run-m3-e2e.ps1`、`probe-m1.ps1`）每次运行生成随机的数据库密码、JWT secret 与内部 Token。Docker Compose 使用同目录 `.env`（可由 `.env.example` 复制）中的值；缺少必填变量时 Compose 报错，后端缺 JWT secret 或内部 Token 时拒绝启动。
 
 ## 构建、测试与 Docker
 
 ```powershell
-# 后端测试
-$mvn = '.\ai-project\.tools\apache-maven-3.10.2\bin\mvn.cmd'
-$repo = (Resolve-Path '.\ai-project').Path + '\.m2repo'
-$trust = 'D:\java\OpenJDK8U-jdk_x64_windows_hotspot_8u492b09\jdk8u492-b09\jre\lib\security\cacerts'
-$env:MAVEN_OPTS = "-Djavax.net.ssl.trustStore=$trust -Djavax.net.ssl.trustStorePassword=changeit"
-& $mvn -f '.\ai-project\backend\pom.xml' "-Dmaven.repo.local=$repo" test
-& $mvn -f '.\ai-project\backend\pom.xml' "-Dmaven.repo.local=$repo" -DskipTests package
+# 以下命令均从仓库根目录开始
+cd serviceflow-agent
+
+# 后端测试与打包（使用仓库自带 Maven Wrapper）
+.\backend\mvnw.cmd -f .\backend\pom.xml test
+.\backend\mvnw.cmd -f .\backend\pom.xml -DskipTests package
 
 # 前端
-cd ai-project\frontend
+cd frontend
 npm.cmd test
 npm.cmd run build
 ```
 
-一般开发机可用 `backend\mvnw.cmd`；Docker Compose 启动方式见上。
+Docker Compose 启动方式见上。
 
 ## CI
 

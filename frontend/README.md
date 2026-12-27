@@ -7,11 +7,11 @@
 ### 本机开发（Vite）
 
 ```powershell
-# 终端 1（在 ai-project 根目录）：常驻启动 Redis(若可用)/MySQL + 后端 + MCP（会重置合成库；Ctrl+C 停止）
+# 终端 1（在仓库根目录 serviceflow-agent）：常驻启动 Redis(若可用)/MySQL + 后端 + MCP（会重置合成库；Ctrl+C 停止）
 powershell -ExecutionPolicy Bypass -File .\scripts\start-local-stack.ps1
 
-# 终端 2：进入前端
-cd ai-project/frontend
+# 终端 2：从仓库根目录进入前端
+cd frontend
 Copy-Item .env.example .env   # 可选，默认代理到 http://127.0.0.1:18080
 npm.cmd install
 npm.cmd run dev
@@ -21,7 +21,7 @@ npm.cmd run dev
 
 ### Docker Compose（已验证）
 
-在 `ai-project` 根目录构建 jar 并 `docker compose up -d --build`（详见根 [README](../README.md)），然后打开 http://localhost:3000 。nginx 反代 `/api` 到 backend，并关闭 SSE 的 proxy buffering。
+在仓库根目录构建 jar 并 `docker compose up -d --build`（详见根 [README](../README.md)），然后打开 http://localhost:3000 。nginx 反代 `/api` 到 backend，并关闭 SSE 的 proxy buffering。
 
 ### 环境变量
 
@@ -34,7 +34,8 @@ npm.cmd run dev
 ## 验证命令
 
 ```powershell
-cd ai-project/frontend
+# 从仓库根目录进入前端
+cd frontend
 npm.cmd test        # 27 个单元测试（状态机/确认条件/错误映射/脱敏/时区/确认摘要/步骤进度/会话标题/GFM Markdown/SLOT_EXPIRED 映射）
 npm.cmd run build   # tsc --noEmit && vite build
 ```
